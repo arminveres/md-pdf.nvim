@@ -73,50 +73,45 @@ end
 ---@param file_dir string
 ---@return string[]
 ---@return string|nil
-local function build_title_page_args(fullname, file_dir)
-    if not config.options.title_page then
-        return {}, nil
-    end
-
-    local pandoc_flags = {
-        "-V",
-        "classoption=titlepage",
+local function build_header_args(fullname, file_dir)
+    local pandoc_flags = {}
+    -- Wrap long lines in code blocks instead of letting them run off the page
+    local header_lines = {
+        [[\usepackage{fvextra}]],
+        [[\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\}}]],
     }
-    local header_lines = {}
-    local header_include
-    local logo_path = resolve_header_logo_path(fullname, file_dir)
 
-    if logo_path then
-        table.insert(header_lines, [[\usepackage{graphicx}]])
-        table.insert(header_lines, [[\usepackage{titling}]])
-        table.insert(
-            header_lines,
-            string.format(
-                [[\pretitle{\begin{center}\includegraphics[width=0.4\textwidth]{%s}\\[1em]}]],
-                detokenize_path(logo_path)
+    if config.options.title_page then
+        vim.list_extend(pandoc_flags, { "-V", "classoption=titlepage" })
+        local logo_path = resolve_header_logo_path(fullname, file_dir)
+        if logo_path then
+            table.insert(header_lines, [[\usepackage{graphicx}]])
+            table.insert(header_lines, [[\usepackage{titling}]])
+            table.insert(
+                header_lines,
+                string.format(
+                    [[\pretitle{\begin{center}\includegraphics[width=0.4\textwidth]{%s}\\[1em]}]],
+                    detokenize_path(logo_path)
+                )
             )
-        )
-        table.insert(header_lines, [[\posttitle{\par\end{center}}]])
-    end
+            table.insert(header_lines, [[\posttitle{\par\end{center}}]])
+        end
 
-    if config.options.toc then
-        table.insert(header_lines, [[\usepackage{etoolbox}]])
-        table.insert(header_lines, [[\pretocmd{\tableofcontents}{\clearpage}{}{}]])
-        table.insert(header_lines, [[\apptocmd{\tableofcontents}{\clearpage}{}{}]])
-    end
-
-    if #header_lines > 0 then
-        local include_path = vim.fn.tempname() .. ".tex"
-        local ok, err = pcall(vim.fn.writefile, header_lines, include_path)
-        if ok then
-            header_include = include_path
-            table.insert(pandoc_flags, "--include-in-header=" .. include_path)
-        else
-            log.warn("Failed to prepare title page header include: " .. tostring(err))
+        if config.options.toc then
+            table.insert(header_lines, [[\usepackage{etoolbox}]])
+            table.insert(header_lines, [[\pretocmd{\tableofcontents}{\clearpage}{}{}]])
+            table.insert(header_lines, [[\apptocmd{\tableofcontents}{\clearpage}{}{}]])
         end
     end
 
-    return pandoc_flags, header_include
+    local include_path = vim.fn.tempname() .. ".tex"
+    local ok, err = pcall(vim.fn.writefile, header_lines, include_path)
+    if not ok then
+        log.warn("Failed to prepare header include: " .. tostring(err))
+        return pandoc_flags, nil
+    end
+    table.insert(pandoc_flags, "--include-in-header=" .. include_path)
+    return pandoc_flags, include_path
 end
 
 ---@param options md-pdf.config
@@ -186,22 +181,20 @@ function M.convert_md_to_pdf()
         fullname,
         "--output=" .. pdf_output_path,
         "--resource-path=" .. file_dir,
+        "-V",
+        "colorlinks=true",
     }
 
     local version = get_pandoc_version()
 
-    if version.major >= 3 and version.minor >= 8 then
+    if version.major > 3 or (version.major == 3 and version.minor >= 8) then
         table.insert(pandoc_args, "--syntax-highlight=" .. config.options.highlight)
     else -- also fallback to old style
         table.insert(pandoc_args, "--highlight-style=" .. config.options.highlight)
     end
 
-    local header_include
-    if config.options.title_page then
-        local title_page_args
-        title_page_args, header_include = build_title_page_args(fullname, file_dir)
-        vim.list_extend(pandoc_args, title_page_args)
-    end
+    local header_args, header_include = build_header_args(fullname, file_dir)
+    vim.list_extend(pandoc_args, header_args)
 
     if config.options.pdf_engine then
         table.insert(pandoc_args, "--pdf-engine=" .. config.options.pdf_engine)
@@ -242,7 +235,7 @@ function M.convert_md_to_pdf()
     -- Add courtesy warning in case of non-specified pdf engine
     if config.options.fonts then
         for _, value in ipairs(pandoc_args) do
-            if string.gmatch(value, "[pdflatex]") then
+            if value == "--pdf-engine=pdflatex" then
                 log.warn(
                     "When specifying custom fonts, you may encounter utf-8 error. Consider switching to another engine, e.g., lualatex"
                 )
@@ -281,7 +274,7 @@ M._internal = {
     trim_quotes = trim_quotes,
     resolve_header_logo_path = resolve_header_logo_path,
     detokenize_path = detokenize_path,
-    build_title_page_args = build_title_page_args,
+    build_header_args = build_header_args,
     reset = function()
         viewer_open, conv_started = false, false
     end,
