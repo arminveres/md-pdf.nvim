@@ -438,6 +438,32 @@ test("preview_cmd: function and invalid values", function()
     end), "invalid preview_cmd did not fall back to default")
 end)
 
+test("convert: skips unchanged markdown and options", function()
+    fresh({ preview_cmd = "zathura" })
+    local path = open_md()
+    local pdf = vim.fn.fnamemodify(path, ":h") .. "/doc.pdf"
+    vim.fn.writefile({}, pdf) -- stub pandoc writes nothing, fake the output
+
+    local function converts()
+        calls = {}
+        md_pdf.convert_md_to_pdf()
+        local call = convert_call()
+        if call then
+            call.on_exit({ code = 0, stdout = "", stderr = "" })
+        end
+        return call ~= nil
+    end
+
+    assert(converts(), "first conversion skipped")
+    assert(not converts(), "unchanged file reconverted")
+    vim.fn.writefile({ "# changed" }, path)
+    assert(converts(), "changed file not reconverted")
+    md_pdf.setup({ preview_cmd = "zathura", margins = "3cm" })
+    assert(converts(), "changed options not reconverted")
+    vim.uv.fs_unlink(pdf)
+    assert(converts(), "missing pdf not rebuilt")
+end)
+
 vim.system = real_system
 
 print(string.format("\n%d passed, %d failed", passed, failures))

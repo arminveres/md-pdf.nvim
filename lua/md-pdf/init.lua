@@ -11,6 +11,8 @@ local M = {}
 local viewer_open = false
 local conv_started = false
 local pdf_output_path = ""
+---@type table<string, string> pdf path -> hash of markdown content and options of last good build
+local built = {}
 
 ---@param quoted_text string|nil
 ---@return string|nil
@@ -198,6 +200,19 @@ function M.convert_md_to_pdf()
     -- get a single string as a path
     pdf_output_path = output_dir .. "/" .. updated_file_name
 
+    -- Skip pandoc if neither the markdown nor the options changed since the last good build.
+    -- ponytail: images, logo and pandoc version are not hashed, edit the md or delete the pdf
+    -- to force a rebuild, add a force flag if that bites.
+    local ok, content = pcall(vim.fn.readblob, fullname)
+    local hash = ok and vim.fn.sha256(content .. vim.inspect(config.options)) or nil
+    local out = pdf_output_path
+    if hash and built[out] == hash and vim.uv.fs_stat(out) then
+        log.info("Markdown unchanged, skipping conversion")
+        open_doc()
+        conv_started = true
+        return
+    end
+
     local pandoc_args = {
         "pandoc",
         "--standalone",
@@ -292,6 +307,7 @@ function M.convert_md_to_pdf()
         if obj.stdout ~= "" then
             log.info(obj.stdout)
         end
+        built[out] = hash
         log.info("Document conversion completed")
         open_doc()
         conv_started = true
@@ -305,7 +321,7 @@ M._internal = {
     detokenize_path = detokenize_path,
     build_header_args = build_header_args,
     reset = function()
-        viewer_open, conv_started = false, false
+        viewer_open, conv_started, built = false, false, {}
     end,
 }
 
