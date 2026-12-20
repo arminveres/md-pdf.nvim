@@ -102,10 +102,18 @@ When `title_page = true`, add a standard Pandoc/YAML front matter block to your 
 >
 > Tested on Windows 10, MacOS 13, and Linux (Fedora Workstation 38)
 
-- neovim >= 9, didn't test below that.
+- neovim >= 0.10 (uses `vim.system`), CI tests 0.10, stable and nightly.
 - PDF Viewer, uses `xdg-open` on Linux, `open` on Mac and `powershell` on Windows
 - [`pandoc`](https://pandoc.org/installing.html) for conversion, also probably some TeX distribution
   with `pdflatex` included.
+
+## Development
+
+Run the tests (no pandoc or TeX needed, external commands are stubbed):
+
+```sh
+nvim --headless --clean -l tests/run.lua
+```
 
 ## Why
 

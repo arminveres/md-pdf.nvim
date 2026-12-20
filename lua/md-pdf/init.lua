@@ -276,6 +276,17 @@ function M.convert_md_to_pdf()
     end)
 end
 
+-- Exposed for tests only, not part of the public API.
+M._internal = {
+    trim_quotes = trim_quotes,
+    resolve_header_logo_path = resolve_header_logo_path,
+    detokenize_path = detokenize_path,
+    build_title_page_args = build_title_page_args,
+    reset = function()
+        viewer_open, conv_started = false, false
+    end,
+}
+
 local mdaugroup = vim.api.nvim_create_augroup("md-pdf", { clear = true })
 
 vim.api.nvim_create_autocmd("BufWritePost", {
