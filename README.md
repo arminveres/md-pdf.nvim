@@ -52,7 +52,9 @@ require('md-pdf').setup({
     highlight = "tango",
     -- Generate a table of contents, on by default
     toc = true,
-    -- Render a dedicated title page (and keep ToC on a separate page)
+    -- Put the table of contents on its own page
+    toc_new_page = false,
+    -- Render a dedicated title page
     title_page = false,
     -- Define a custom preview command, enabling hooks and other custom logic
     preview_cmd = function() return 'firefox' end,

@@ -103,12 +103,15 @@ local function build_header_args(fullname, file_dir)
             )
             table.insert(header_lines, [[\posttitle{\par\end{center}}]])
         end
+    end
 
-        if config.options.toc then
-            table.insert(header_lines, [[\usepackage{etoolbox}]])
-            table.insert(header_lines, [[\pretocmd{\tableofcontents}{\clearpage}{}{}]])
-            table.insert(header_lines, [[\apptocmd{\tableofcontents}{\clearpage}{}{}]])
-        end
+    if config.options.toc and config.options.toc_new_page then
+        -- Patch at begin document, hyperref redefines \tableofcontents after the header
+        table.insert(header_lines, [[\usepackage{etoolbox}]])
+        table.insert(
+            header_lines,
+            [[\AtBeginDocument{\pretocmd{\tableofcontents}{\clearpage}{}{}\apptocmd{\tableofcontents}{\clearpage}{}{}}]]
+        )
     end
 
     local include_path = vim.fn.tempname() .. ".tex"
