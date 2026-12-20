@@ -10,16 +10,6 @@ local M = {}
 local SemanticVersion = {}
 SemanticVersion.__index = SemanticVersion
 
-function M.has_value(tab, val)
-    for index, _ in pairs(tab) do
-        if index == val then
-            return true
-        end
-    end
-
-    return false
-end
-
 M.log = {}
 
 ---@param str string Log Message
@@ -57,57 +47,22 @@ end
 ---@param version string
 ---@return SemanticVersion?
 function M.parse_semver(version)
-    -- Try 4-part version first
-    local major, minor, patch, build_num = version:match("v? (%d+)%.(%d+)%.(%d+)%.(%d+)")
-    if major then
-        -- 4-part version
-        local prerelease = version:match("v?%d+%.%d+%.%d+%. %d+%-([^%+]+)")
-        local build = version:match("v?%d+%. %d+%.%d+%. %d+[^%+]*%+(.+)")
-
-        return {
-            major = tonumber(major),
-            minor = tonumber(minor),
-            patch = tonumber(patch),
-            build_num = tonumber(build_num),
-            prerelease = prerelease,
-            build = build,
-            full = version:match("v?(%d+%. %d+%.%d+%. %d+[%-%.%w]*[%+%.%w]*)"),
-        }
+    local full = version:match("%d+%.%d+[%.%d]*[%-%.%w]*[%+%.%w]*")
+    if not full then
+        return nil
     end
+    local core, prerelease, build = full:match("^([%d%.]+)%-?([^%+]*)%+?(.*)$")
+    local parts = vim.split(core, ".", { plain = true, trimempty = true })
 
-    -- Try 3-part version
-    major, minor, patch = version:match("v?(%d+)%.(%d+)%.(%d+)")
-    if major then
-        local prerelease = version:match("v?%d+%.%d+%.%d+%-([^%+]+)")
-        local build = version:match("v?%d+%.%d+%.%d+[^%+]*%+(.+)")
-
-        return {
-            major = tonumber(major),
-            minor = tonumber(minor),
-            patch = tonumber(patch),
-            prerelease = prerelease,
-            build = build,
-            full = version:match("v?(%d+%.%d+%.%d+[%-%.%w]*[%+%.%w]*)"),
-        }
-    end
-
-    -- Finally, try 2-part version
-    major, minor = version:match("v?(%d+)%.(%d+)")
-    if major then
-        local prerelease = version:match("v?%d+%.%d+%.%d+%-([^%+]+)")
-        local build = version:match("v?%d+%.%d+%.%d+[^%+]*%+(.+)")
-
-        return {
-            major = tonumber(major),
-            minor = tonumber(minor),
-            prerelease = prerelease,
-            build = build,
-            full = version:match("v?(%d+%.%d+%.%d+[%-%.%w]*[%+%.%w]*)"),
-        }
-    end
-
-    -- no success in parsing values
-    return nil
+    return {
+        major = tonumber(parts[1]),
+        minor = tonumber(parts[2]),
+        patch = tonumber(parts[3]),
+        build_num = tonumber(parts[4]),
+        prerelease = prerelease ~= "" and prerelease or nil,
+        build = build ~= "" and build or nil,
+        full = full,
+    }
 end
 
 return M
