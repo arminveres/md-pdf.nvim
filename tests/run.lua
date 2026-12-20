@@ -193,27 +193,39 @@ test("resolve_header_logo_path: no front matter, logo after block, missing file"
     eq(I.resolve_header_logo_path("/does/not/exist.md", "/does/not"), nil)
 end)
 
-test("build_title_page_args: disabled", function()
-    config.setup({ title_page = false })
+local function read_header(include)
+    local header = table.concat(vim.fn.readfile(include), "\n")
+    os.remove(include)
+    return header
+end
+
+test("build_header_args: title page disabled still writes base header", function()
+    config.setup({ title_page = false, toc = true, toc_new_page = false })
     local path, dir = write_md({ "# hi" })
-    eq({ I.build_title_page_args(path, dir) }, { {} })
+    local flags, include = I.build_header_args(path, dir)
+    eq(flags, { "--include-in-header=" .. include })
+    local header = read_header(include)
+    assert(header:find("\\usepackage{fvextra}", 1, true), "fvextra missing")
+    assert(header:find("\\usepackage{tcolorbox}", 1, true), "tcolorbox missing")
+    assert(not header:find("etoolbox", 1, true), "etoolbox without toc_new_page")
 end)
 
-test("build_title_page_args: no logo, no toc writes no header", function()
+test("build_header_args: title page without logo", function()
     config.setup({ title_page = true, toc = false })
     local path, dir = write_md({ "# hi" })
-    eq({ I.build_title_page_args(path, dir) }, { { "-V", "classoption=titlepage" } })
+    local flags, include = I.build_header_args(path, dir)
+    eq(flags, { "-V", "classoption=titlepage", "--include-in-header=" .. include })
+    assert(not read_header(include):find("titling", 1, true), "titling without logo")
 end)
 
-test("build_title_page_args: logo and toc", function()
-    config.setup({ title_page = true, toc = true })
+test("build_header_args: logo and toc_new_page", function()
+    config.setup({ title_page = true, toc = true, toc_new_page = true })
     local path, dir = write_md({ "---", "logo: logo.png", "---" })
-    local flags, include = I.build_title_page_args(path, dir)
+    local flags, include = I.build_header_args(path, dir)
     eq(flags, { "-V", "classoption=titlepage", "--include-in-header=" .. include })
-    local header = table.concat(vim.fn.readfile(include), "\n")
+    local header = read_header(include)
     assert(header:find("\\detokenize{" .. dir .. "/logo.png}", 1, true), "logo missing:\n" .. header)
     assert(header:find("\\usepackage{etoolbox}", 1, true), "etoolbox missing")
-    os.remove(include)
 end)
 
 ------------------------------------------------------------------------------
@@ -424,6 +436,32 @@ test("preview_cmd: function and invalid values", function()
     assert(find_call(function(cmd)
         return cmd[1] == config.default_preview_cmd()
     end), "invalid preview_cmd did not fall back to default")
+end)
+
+test("convert: skips unchanged markdown and options", function()
+    fresh({ preview_cmd = "zathura" })
+    local path = open_md()
+    local pdf = vim.fn.fnamemodify(path, ":h") .. "/doc.pdf"
+    vim.fn.writefile({}, pdf) -- stub pandoc writes nothing, fake the output
+
+    local function converts()
+        calls = {}
+        md_pdf.convert_md_to_pdf()
+        local call = convert_call()
+        if call then
+            call.on_exit({ code = 0, stdout = "", stderr = "" })
+        end
+        return call ~= nil
+    end
+
+    assert(converts(), "first conversion skipped")
+    assert(not converts(), "unchanged file reconverted")
+    vim.fn.writefile({ "# changed" }, path)
+    assert(converts(), "changed file not reconverted")
+    md_pdf.setup({ preview_cmd = "zathura", margins = "3cm" })
+    assert(converts(), "changed options not reconverted")
+    vim.uv.fs_unlink(pdf)
+    assert(converts(), "missing pdf not rebuilt")
 end)
 
 vim.system = real_system
