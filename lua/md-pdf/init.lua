@@ -79,6 +79,13 @@ local function build_header_args(fullname, file_dir)
     local header_lines = {
         [[\usepackage{fvextra}]],
         [[\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\}}]],
+        -- GitHub style alerts, rendered by filters/alerts.lua
+        [[\usepackage{tcolorbox}]],
+        [[\definecolor{mdpdfnote}{HTML}{0969DA}]],
+        [[\definecolor{mdpdftip}{HTML}{1A7F37}]],
+        [[\definecolor{mdpdfimportant}{HTML}{8250DF}]],
+        [[\definecolor{mdpdfwarning}{HTML}{9A6700}]],
+        [[\definecolor{mdpdfcaution}{HTML}{CF222E}]],
     }
 
     if config.options.title_page then
@@ -148,6 +155,21 @@ local function open_doc()
     end)
 end
 
+local alerts_filter =
+    vim.fs.joinpath(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)), "filters", "alerts.lua")
+
+---@type boolean|nil cached result, the markdown reader only knows `alerts` in newer pandoc
+local alerts_supported
+
+local function pandoc_supports_alerts()
+    if alerts_supported == nil then
+        local result = vim.system({ "pandoc", "--list-extensions=markdown" }, { text = true })
+            :wait()
+        alerts_supported = (result.stdout or ""):find("alerts", 1, true) ~= nil
+    end
+    return alerts_supported
+end
+
 local function get_pandoc_version()
     local result = vim.system({ "pandoc", "--version" }, { text = true }):wait()
     return utils.parse_semver(result.stdout)
@@ -184,6 +206,10 @@ function M.convert_md_to_pdf()
         "-V",
         "colorlinks=true",
     }
+
+    if pandoc_supports_alerts() then
+        vim.list_extend(pandoc_args, { "--from=markdown+alerts", "--lua-filter=" .. alerts_filter })
+    end
 
     local version = get_pandoc_version()
 
